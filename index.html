@@ -1,0 +1,460 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Slicerwerx</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a workshop tool, plain and exact
+   IDEA: a self-healing cutting mat with a ruler laid on it
+   PICTURE: live 3D view of the model on a life-size hand, on a 10 mm mat grid
+   COLOUR and TYPE: mat green, white grid, safety-orange dimensions; Barlow with Barlow Condensed figures
+   LAYOUT: viewer fills the left (top on phones), controls in one column beside it */
+:root{color-scheme:light dark;--bg:light-dark(#f4f5f2,#121513);--ink:light-dark(#151a17,#e8ece9);--mute:light-dark(#5b645f,#9aa49e);--line:light-dark(#dadfd9,#2a302c);--field:light-dark(#fff,#1b201d);--chip:light-dark(#e9ece7,#222824);--mat:#2c5e48;--acc:#ff7a1a}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+.app{display:grid;grid-template-columns:minmax(0,1fr) 360px;height:100vh;height:100dvh}
+.view{position:relative;background:var(--mat);overflow:hidden;touch-action:none}
+.view canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.readout{position:absolute;left:16px;top:14px;right:16px;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.45);pointer-events:none}
+.big{font:700 clamp(30px,5vw,48px)/1.05 "Barlow Condensed",sans-serif;white-space:nowrap}
+.big small{font-size:.5em;font-weight:600;opacity:.85;margin-left:4px}
+.sub{font-size:15px;opacity:.92}
+.fit{display:inline-block;margin-top:6px;background:rgba(0,0,0,.28);padding:3px 10px;border-radius:99px;font-weight:600;font-size:15px;text-shadow:none}
+#labels{position:absolute;inset:0;pointer-events:none}
+.dim{position:absolute;transform:translate(-50%,-50%);background:var(--acc);color:#1b1206;font:700 14px/1 "Barlow Condensed",sans-serif;padding:5px 8px;border-radius:5px;white-space:nowrap;box-shadow:0 1px 4px rgba(0,0,0,.3)}
+.vbtns{position:absolute;right:12px;bottom:12px;display:flex;gap:6px}
+.vbtns button{background:rgba(0,0,0,.35);color:#fff;border:1px solid rgba(255,255,255,.35)}
+.vbtns button[aria-pressed=true]{background:#fff;color:#18301f}
+.drop{position:absolute;inset:10px;border:3px dashed #fff;border-radius:14px;display:none;place-items:center;color:#fff;font:700 28px "Barlow Condensed",sans-serif;background:rgba(0,0,0,.3)}
+.drop.on{display:grid}
+.panel{overflow-y:auto;padding:22px 22px 40px;border-left:1px solid var(--line)}
+h1{font:700 32px/1.05 "Barlow Condensed",sans-serif;margin:0 0 4px;text-wrap:balance}
+.lede{margin:0 0 6px;color:var(--mute)}
+.grp{border-top:1px solid var(--line);padding:16px 0}
+h2{font:600 17px/1.2 Barlow,sans-serif;margin:0 0 10px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:8px 0;flex-wrap:wrap}
+.num{display:inline-flex;align-items:center;gap:4px;white-space:nowrap;color:var(--mute)}
+input[type=number],select{font:16px Barlow,sans-serif;background:var(--field);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:9px 10px;min-height:44px}
+input[type=number]{width:86px;text-align:right}
+input[type=range]{flex:1;accent-color:var(--acc);min-height:44px}
+.xyz{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.xyz label{display:flex;flex-direction:column;font-weight:600;font-size:14px;gap:4px}
+.xyz input{width:100%}
+.hint{margin:6px 0 0;font-size:14px;color:var(--mute)}
+button,.btn{font:600 15px Barlow,sans-serif;min-height:44px;padding:0 14px;border-radius:8px;border:1px solid var(--line);background:var(--chip);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
+.btn.primary{background:var(--acc);border-color:var(--acc);color:#1b1206}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button:focus-visible,.btn:focus-within,input:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.name{margin:10px 0 0;font-weight:600;overflow-wrap:anywhere}
+.name.err{color:#d23b2a}
+.check{display:flex;gap:10px;align-items:center;min-height:44px;margin-top:6px}
+.check input{width:20px;height:20px;accent-color:var(--acc)}
+.sw{display:flex;gap:8px;margin-top:8px}
+.sw button{width:44px;padding:0;border-radius:50%;border:2px solid var(--line)}
+.sw button[aria-pressed=true]{outline:3px solid var(--acc);outline-offset:2px}
+.slicer p{margin:0}
+.slicer b{font:700 28px/1 "Barlow Condensed",sans-serif;color:var(--acc)}
+@media(max-width:900px){.app{grid-template-columns:minmax(0,1fr);height:auto}.view{height:58vh;min-height:340px}.panel{border-left:0;overflow:visible}}
+</style>
+</head>
+<body>
+<div class="app">
+  <section class="view" id="view" aria-label="3D preview">
+    <canvas id="cv"></canvas>
+    <div id="labels"></div>
+    <div class="readout">
+      <div class="big" id="dims">–</div>
+      <div class="sub" id="sub"></div>
+      <div class="fit" id="fitmsg"></div>
+    </div>
+    <div class="vbtns" id="vbtns"><button data-v="3d" aria-pressed="true">3D</button><button data-v="top">Top</button><button data-v="side">Side</button></div>
+    <div class="drop" id="drop">Drop your STL</div>
+  </section>
+
+  <aside class="panel">
+    <h1>Slicerwerx</h1>
+    <p class="lede">Open an STL, set its size, see it on a life-size hand, and download it resized and ready to print.</p>
+
+    <div class="grp">
+      <h2>Model</h2>
+      <label class="btn primary" for="file">Open STL file</label>
+      <input type="file" id="file" accept=".stl,model/stl" hidden>
+      <p class="name" id="fname">Sample model: chess pawn, 42 mm tall</p>
+      <label class="row">File units
+        <select id="units"><option value="1">Millimetres</option><option value="10">Centimetres</option><option value="25.4">Inches</option></select>
+      </label>
+    </div>
+
+    <div class="grp">
+      <h2>Size</h2>
+      <div class="row"><input type="range" id="pct" min="1" max="400" value="100" aria-label="Scale percent"><span class="num"><input type="number" id="pctn" min="0.1" step="0.1" value="100" aria-label="Scale percent">%</span></div>
+      <div class="xyz">
+        <label>X width<input type="number" id="sx" min="0.1" step="0.1"></label>
+        <label>Y depth<input type="number" id="sy" min="0.1" step="0.1"></label>
+        <label>Z height<input type="number" id="sz" min="0.1" step="0.1"></label>
+      </div>
+      <p class="hint">All sizes in mm. Type any one side; the others follow so proportions stay locked.</p>
+      <div class="chips"><button id="fitPalm">Fit on palm</button><button id="reset">Original size</button></div>
+    </div>
+
+    <div class="grp">
+      <h2>Orientation</h2>
+      <div class="chips" id="rot"><button data-r="x">Turn on X</button><button data-r="y">Turn on Y</button><button data-r="z">Turn on Z</button></div>
+      <p class="hint">Each tap turns the model 90°. Z is up, like on a print bed.</p>
+    </div>
+
+    <div class="grp">
+      <h2>Your hand</h2>
+      <div class="chips" id="hpre"><button data-h="165">Small</button><button data-h="180">Medium</button><button data-h="195">Large</button></div>
+      <label class="row">Wrist crease to middle fingertip <span class="num"><input type="number" id="hl" min="100" max="260" step="1" value="180">mm</span></label>
+      <p class="hint">Measure your own hand for the truest comparison.</p>
+      <div class="chips" id="place"><button data-p="palm">On palm</button><button data-p="side">Beside hand</button></div>
+      <label class="check"><input type="checkbox" id="card"> Show a bank card (85.6 × 54 mm)</label>
+      <div class="row" style="margin-top:4px">Model colour<div class="sw" id="sw"></div></div>
+    </div>
+
+    <div class="grp slicer">
+      <h2>Download</h2>
+      <button class="btn primary" id="dl" style="width:100%">Download resized STL</button>
+      <p class="hint" id="dlmsg">Saves the model at the size and orientation shown, in millimetres, sitting flat on the bed.</p>
+      <h2 style="margin-top:18px">Or scale it in your slicer</h2>
+      <p id="slicer"></p>
+    </div>
+  </aside>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const view = $('view'), cv = $('cv');
+const store = { get(k, d) { try { const v = localStorage.getItem('sw-' + k); return v == null ? d : v; } catch (e) { return d; } },
+                set(k, v) { try { localStorage.setItem('sw-' + k, v); } catch (e) {} } };
+
+// ---------- scene ----------
+const renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+const scene = new THREE.Scene();
+const cam = new THREE.PerspectiveCamera(35, 1, 1, 5000);
+const ctl = new THREE.OrbitControls(cam, cv);
+ctl.enableDamping = true; ctl.maxPolarAngle = Math.PI * 0.495;
+scene.add(new THREE.HemisphereLight(0xffffff, 0x2c4a3a, 0.85));
+const sun = new THREE.DirectionalLight(0xffffff, 0.75); sun.position.set(-220, 420, 260); scene.add(sun);
+const fill = new THREE.DirectionalLight(0xffffff, 0.25); fill.position.set(300, 150, -200); scene.add(fill);
+
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(3000, 3000), new THREE.MeshLambertMaterial({ color: 0x2c5e48 }));
+ground.rotation.x = -Math.PI / 2; ground.position.y = -0.3; scene.add(ground);
+const grid10 = new THREE.GridHelper(1200, 120, 0x4f826a, 0x4f826a); grid10.position.y = 0.02;
+const grid50 = new THREE.GridHelper(1200, 24, 0x9cc4b0, 0x9cc4b0); grid50.position.y = 0.04;
+[grid10, grid50].forEach(g => { g.material.transparent = true; g.material.opacity = g === grid10 ? 0.55 : 0.8; scene.add(g); });
+
+// ---------- hand ----------
+const skin = new THREE.MeshStandardMaterial({ color: 0xcfae8e, roughness: 0.85 });
+const hand = new THREE.Group(); scene.add(hand);
+const H = { L: 180, W: 0, P: 0, T: 0 };
+const UP = new THREE.Vector3(0, 1, 0);
+
+function seg(a, b, r) {
+  const d = new THREE.Vector3().subVectors(b, a), len = d.length();
+  const m = new THREE.Mesh(new THREE.CapsuleGeometry(r, len, 4, 14), skin);
+  m.position.copy(a).addScaledVector(d, 0.5);
+  m.quaternion.setFromUnitVectors(UP, d.normalize());
+  hand.add(m);
+}
+function finger(base, yaw, len, r, fr, curl) {
+  let p = base.clone(), ang = 0.02;
+  len -= r;
+  fr.forEach((f, i) => {
+    ang += curl;
+    const v = new THREE.Vector3(Math.sin(yaw) * Math.cos(ang), Math.sin(ang), -Math.cos(yaw) * Math.cos(ang));
+    const q = p.clone().addScaledVector(v, len * f);
+    seg(p, q, r * (1 - i * 0.07)); p = q;
+  });
+}
+function rrect(w, h, r) {
+  const s = new THREE.Shape(), x = -w / 2, y = -h / 2;
+  s.moveTo(x + r, y); s.lineTo(x + w - r, y); s.quadraticCurveTo(x + w, y, x + w, y + r);
+  s.lineTo(x + w, y + h - r); s.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  s.lineTo(x + r, y + h); s.quadraticCurveTo(x, y + h, x, y + h - r);
+  s.lineTo(x, y + r); s.quadraticCurveTo(x, y, x + r, y); return s;
+}
+function buildHand(L) {
+  hand.children.slice().forEach(c => { c.geometry.dispose(); hand.remove(c); });
+  H.L = L; H.P = 0.56 * L; H.W = 0.45 * L; H.T = 0.16 * L;
+  const { W, P, T } = H, b = T * 0.3;
+  const pg = new THREE.ExtrudeGeometry(rrect(W - 2 * b, P - 2 * b, W * 0.22), { depth: T - 2 * b, bevelThickness: b, bevelSize: b, bevelSegments: 5, curveSegments: 10 });
+  pg.rotateX(-Math.PI / 2);
+  const palm = new THREE.Mesh(pg, skin); palm.position.y = b; hand.add(palm);
+  // fingers: index, middle, ring, pinky (thumb on -x side)
+  const xs = [-0.34, -0.11, 0.12, 0.34], lens = [0.39, 0.44, 0.41, 0.33], rs = [0.048, 0.05, 0.047, 0.041], zs = [0, -0.012, 0.004, 0.04], yaws = [-0.06, -0.02, 0.025, 0.09];
+  xs.forEach((x, i) => {
+    const r = rs[i] * L;
+    finger(new THREE.Vector3(x * W, T * 0.52, -P / 2 + r + zs[i] * L), yaws[i], lens[i] * L, r, [0.46, 0.3, 0.24], 0.1);
+  });
+  finger(new THREE.Vector3(-W * 0.4, T * 0.5, P * 0.14), -0.8, 0.3 * L, 0.058 * L, [0.55, 0.45], 0.08);
+  const pad = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), skin);
+  pad.scale.set(W * 0.22, T * 0.45, P * 0.3); pad.position.set(-W * 0.26, T * 0.55, P * 0.16); hand.add(pad);
+  const ar = W * 0.4, arm = new THREE.Mesh(new THREE.CylinderGeometry(ar * 1.08, ar, 140, 32), skin);
+  arm.rotation.x = Math.PI / 2; arm.scale.z = 0.62; arm.position.set(0, ar * 0.62, P / 2 + 62); hand.add(arm);
+}
+
+// ---------- model, box, card ----------
+const COLORS = [0x8fb1e0, 0xf2f2ee, 0x2b2b2e, 0xe8463a, 0xf4c430, 0x5cc489];
+const modelMat = new THREE.MeshStandardMaterial({ color: COLORS[0], roughness: 0.55, metalness: 0.05, side: THREE.DoubleSide });
+const model = new THREE.Mesh(new THREE.BufferGeometry(), modelMat); scene.add(model);
+const box = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1)),
+  new THREE.LineBasicMaterial({ color: 0xff7a1a, depthTest: false, transparent: true, opacity: 0.9 }));
+box.renderOrder = 10; scene.add(box);
+const card = new THREE.Mesh(new THREE.BoxGeometry(85.6, 0.8, 53.98), new THREE.MeshStandardMaterial({ color: 0x3a6fd8, roughness: 0.4 }));
+scene.add(card);
+
+let raw = new THREE.Vector3(1, 1, 1), rawVol = 0, S = 1, place = store.get('place', 'palm'), curView = '3d';
+
+function volumeOf(a) {
+  let v = 0;
+  for (let i = 0; i < a.length; i += 9) {
+    const ax = a[i], ay = a[i + 1], az = a[i + 2], bx = a[i + 3], by = a[i + 4], bz = a[i + 5], cx = a[i + 6], cy = a[i + 7], cz = a[i + 8];
+    v += ax * (by * cz - bz * cy) - ay * (bx * cz - bz * cx) + az * (bx * cy - by * cx);
+  }
+  return Math.abs(v / 6);
+}
+function prepare(g) {
+  g.computeBoundingBox();
+  const bb = g.boundingBox, c = bb.getCenter(new THREE.Vector3());
+  g.translate(-c.x, -bb.min.y, -c.z);
+  g.computeBoundingBox(); g.computeVertexNormals();
+  raw = g.boundingBox.getSize(new THREE.Vector3());
+  rawVol = volumeOf(g.attributes.position.array);
+  model.geometry.dispose(); model.geometry = g;
+}
+function parseSTL(buf) {
+  const dv = new DataView(buf), head = new TextDecoder().decode(new Uint8Array(buf, 0, Math.min(80, buf.byteLength)));
+  let pos = null;
+  if (buf.byteLength >= 84) {
+    const n = dv.getUint32(80, true), need = 84 + n * 50;
+    if (n > 0 && (need === buf.byteLength || (!/^\s*solid/i.test(head) && need <= buf.byteLength))) {
+      pos = new Float32Array(n * 9);
+      for (let i = 0; i < n; i++) { const o = 84 + i * 50 + 12; for (let j = 0; j < 9; j++) pos[i * 9 + j] = dv.getFloat32(o + j * 4, true); }
+    }
+  }
+  if (!pos) {
+    const t = new TextDecoder().decode(buf), re = /vertex\s+(\S+)\s+(\S+)\s+(\S+)/g, a = []; let m;
+    while ((m = re.exec(t))) a.push(+m[1], +m[2], +m[3]);
+    if (a.length < 9) throw new Error('No triangles found in this file.');
+    pos = new Float32Array(a);
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.rotateX(-Math.PI / 2); // STL is Z-up, the scene is Y-up
+  return g;
+}
+function samplePawn() {
+  const pts = [[0,0],[12,0],[12,3],[10,5],[7,8],[5.5,16],[5,24],[8,25],[8,27],[5,28],[6.5,31],[7.2,35],[6,39.5],[3.5,41.6],[0,42]].map(p => new THREE.Vector2(p[0], p[1]));
+  return new THREE.LatheGeometry(pts, 48).toNonIndexed();
+}
+
+// ---------- update ----------
+const fmt = v => v.toFixed(v < 100 ? 1 : 0);
+const labels = $('labels');
+labels.innerHTML = '<div class="dim" id="lx"></div><div class="dim" id="ly"></div><div class="dim" id="lz"></div>';
+const L3 = [$('lx'), $('ly'), $('lz')], P3 = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+
+function size() { return raw.clone().multiplyScalar(+$('units').value * S); }
+function update() {
+  const k = +$('units').value * S, s = size();
+  model.scale.setScalar(k);
+  let px = 0, py = H.T, pz = -H.P * 0.04;
+  if (place === 'side') { px = H.W / 2 + 30 + s.x / 2; py = 0; pz = 0; }
+  model.position.set(px, py, pz);
+  box.scale.set(s.x, s.y, s.z); box.position.set(px, py + s.y / 2, pz);
+  P3[0].set(px, py, pz + s.z / 2); P3[1].set(px + s.x / 2, py, pz); P3[2].set(px + s.x / 2, py + s.y / 2, pz + s.z / 2);
+  // slicer axes: X = width, Y = depth, Z = height
+  const X = s.x, Y = s.z, Z = s.y;
+  L3[0].textContent = 'X ' + fmt(X) + ' mm'; L3[1].textContent = 'Y ' + fmt(Y) + ' mm'; L3[2].textContent = 'Z ' + fmt(Z) + ' mm';
+  $('dims').innerHTML = fmt(X) + ' × ' + fmt(Y) + ' × ' + fmt(Z) + '<small>mm</small>';
+  const cm3 = rawVol * k ** 3 / 1000;
+  $('sub').textContent = 'Solid volume ' + (cm3 < 10 ? cm3.toFixed(2) : cm3.toFixed(1)) + ' cm³ · about ' + Math.round(cm3 * 1.24) + ' g of PLA if printed 100% solid';
+  const foot = Math.max(X, Y), longest = Math.max(X, Y, Z);
+  $('fitmsg').textContent = foot <= H.W * 0.9 && longest <= H.P ? 'Fits on your palm'
+    : longest <= H.L ? 'About ' + Math.round(longest / H.L * 100) + '% of your hand length'
+    : (longest / H.L).toFixed(1) + '× your hand length';
+  const pct = k * 100;
+  $('slicer').innerHTML = 'Scale to <b>' + (pct < 10 ? pct.toFixed(2) : pct.toFixed(1)) + '%</b><br>in Cura, PrusaSlicer, Bambu Studio or Orca (they read STL files as millimetres). Expect ' + fmt(X) + ' × ' + fmt(Y) + ' × ' + fmt(Z) + ' mm on the bed.';
+  const a = document.activeElement;
+  if (a !== $('pctn')) $('pctn').value = +(S * 100).toFixed(1);
+  if (a !== $('pct')) $('pct').value = Math.min(400, Math.max(1, S * 100));
+  [['sx', X], ['sy', Y], ['sz', Z]].forEach(([id, v]) => { if (a !== $(id)) $(id).value = +v.toFixed(1); });
+  card.visible = $('card').checked;
+  card.position.set(-(H.W * 0.5 + 0.28 * H.L + 55), 0.4, H.P * 0.1);
+}
+function frame(v) {
+  curView = v || curView;
+  document.querySelectorAll('#vbtns button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === curView));
+  const b = new THREE.Box3().setFromObject(hand).union(new THREE.Box3().setFromObject(model));
+  if (card.visible) b.union(new THREE.Box3().setFromObject(card));
+  const c = b.getCenter(new THREE.Vector3()), r = b.getSize(new THREE.Vector3()).length() / 2;
+  const d = new THREE.Vector3(...({ '3d': [0.5, 0.85, 0.95], top: [0, 1, 0.001], side: [1, 0.28, 0.04] })[curView]).normalize();
+  const dist = r / Math.sin(cam.fov * Math.PI / 360) * 1.02 / Math.min(1, cam.aspect * 1.1);
+  cam.position.copy(c).addScaledVector(d, dist); ctl.target.copy(c);
+  cam.near = Math.max(0.5, dist / 200); cam.far = dist * 30; cam.updateProjectionMatrix(); ctl.update();
+}
+function setS(v, reframe) { if (!(v > 0) || !isFinite(v)) return; S = v; update(); if (reframe) frame(); }
+
+// ---------- inputs ----------
+$('pct').addEventListener('input', e => setS(e.target.value / 100));
+$('pct').addEventListener('change', () => frame());
+$('pctn').addEventListener('input', e => setS(e.target.value / 100));
+$('pctn').addEventListener('change', () => { update(); frame(); });
+const axisRaw = { sx: () => raw.x, sy: () => raw.z, sz: () => raw.y };
+['sx', 'sy', 'sz'].forEach(id => {
+  $(id).addEventListener('input', e => setS(e.target.value / (axisRaw[id]() * +$('units').value)));
+  $(id).addEventListener('change', () => { update(); frame(); });
+});
+$('units').addEventListener('change', () => { update(); frame(); });
+$('reset').addEventListener('click', () => setS(1, true));
+$('fitPalm').addEventListener('click', () => {
+  setPlace('palm');
+  setS(0.8 * Math.min(H.W, H.P) / (Math.max(raw.x, raw.z, raw.y * 0.8) * +$('units').value), true);
+});
+$('rot').addEventListener('click', e => {
+  const r = e.target.dataset.r; if (!r) return;
+  const g = model.geometry.clone(), q = Math.PI / 2;
+  if (r === 'x') g.rotateX(q); else if (r === 'y') g.rotateZ(-q); else g.rotateY(q);
+  prepare(g); update(); frame();
+});
+function setHand(L) {
+  L = Math.min(260, Math.max(100, +L || 180));
+  buildHand(L); store.set('hand', L);
+  $('hl').value = L;
+  document.querySelectorAll('#hpre button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.h === L));
+  update(); frame();
+}
+$('hpre').addEventListener('click', e => { if (e.target.dataset.h) setHand(e.target.dataset.h); });
+$('hl').addEventListener('change', e => setHand(e.target.value));
+function setPlace(p) {
+  place = p; store.set('place', p);
+  document.querySelectorAll('#place button').forEach(b => b.setAttribute('aria-pressed', b.dataset.p === p));
+  update();
+}
+$('place').addEventListener('click', e => { if (e.target.dataset.p) { setPlace(e.target.dataset.p); frame(); } });
+$('card').addEventListener('change', () => { update(); frame(); });
+$('vbtns').addEventListener('click', e => { if (e.target.dataset.v) frame(e.target.dataset.v); });
+$('sw').innerHTML = COLORS.map((c, i) => '<button data-c="' + i + '" aria-label="Colour ' + (i + 1) + '" style="background:#' + c.toString(16).padStart(6, '0') + '" aria-pressed="' + (i === 0) + '"></button>').join('');
+$('sw').addEventListener('click', e => {
+  const i = e.target.dataset.c; if (i == null) return;
+  modelMat.color.setHex(COLORS[i]);
+  document.querySelectorAll('#sw button').forEach(b => b.setAttribute('aria-pressed', b.dataset.c === i));
+});
+
+// ---------- export ----------
+let baseName = 'chess-pawn';
+function buildSTL() {
+  const k = +$('units').value * S;
+  const g = model.geometry.clone();
+  g.scale(k, k, k); g.rotateX(Math.PI / 2); // back to Z-up, millimetres
+  const a = g.attributes.position.array, n = a.length / 9;
+  const buf = new ArrayBuffer(84 + n * 50), dv = new DataView(buf);
+  const head = 'Slicerwerx export ' + baseName;
+  for (let i = 0; i < Math.min(80, head.length); i++) dv.setUint8(i, head.charCodeAt(i) & 127);
+  dv.setUint32(80, n, true);
+  const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), N = new THREE.Vector3(), E = new THREE.Vector3();
+  for (let i = 0; i < n; i++) {
+    const p = i * 9, o = 84 + i * 50;
+    A.fromArray(a, p); B.fromArray(a, p + 3); C.fromArray(a, p + 6);
+    N.subVectors(C, B).cross(E.subVectors(A, B)).normalize();
+    [N, A, B, C].forEach((v, j) => { dv.setFloat32(o + j * 12, v.x || 0, true); dv.setFloat32(o + j * 12 + 4, v.y || 0, true); dv.setFloat32(o + j * 12 + 8, v.z || 0, true); });
+  }
+  g.dispose();
+  return new Uint8Array(buf);
+}
+const CRC = (() => { const t = new Uint32Array(256); for (let i = 0; i < 256; i++) { let c = i; for (let j = 0; j < 8; j++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[i] = c >>> 0; } return t; })();
+function zipOne(name, data) { // single stored file, no compression
+  let crc = 0xFFFFFFFF; for (let i = 0; i < data.length; i++) crc = CRC[(crc ^ data[i]) & 255] ^ (crc >>> 8); crc = (crc ^ 0xFFFFFFFF) >>> 0;
+  const nm = new TextEncoder().encode(name), L = 30 + nm.length, Cn = 46 + nm.length;
+  const out = new Uint8Array(L + data.length + Cn + 22), dv = new DataView(out.buffer);
+  const common = (o) => { dv.setUint16(o, 20, true); dv.setUint16(o + 2, 0, true); dv.setUint16(o + 4, 0, true); dv.setUint16(o + 6, 0, true); dv.setUint16(o + 8, 0x21, true);
+    dv.setUint32(o + 10, crc, true); dv.setUint32(o + 14, data.length, true); dv.setUint32(o + 18, data.length, true); dv.setUint16(o + 22, nm.length, true); };
+  dv.setUint32(0, 0x04034b50, true); common(4); out.set(nm, 30); out.set(data, L);
+  const c = L + data.length; dv.setUint32(c, 0x02014b50, true); dv.setUint16(c + 4, 20, true); common(c + 6);
+  dv.setUint32(c + 42, 0, true); out.set(nm, c + 46);
+  const e = c + Cn; dv.setUint32(e, 0x06054b50, true); dv.setUint16(e + 8, 1, true); dv.setUint16(e + 10, 1, true);
+  dv.setUint32(e + 12, Cn, true); dv.setUint32(e + 16, c, true);
+  return out;
+}
+let claudeDl = null;
+if (window.claude && typeof window.claude.use === 'function') {
+  window.claude.use('downloads').then(d => { claudeDl = d; if (d) $('dl').textContent = 'Download resized STL (.zip)'; }).catch(() => {});
+}
+$('dl').addEventListener('click', async () => {
+  const s = size(), fname = baseName + '_' + fmt(s.x) + 'x' + fmt(s.z) + 'x' + fmt(s.y) + 'mm.stl';
+  const msg = $('dlmsg');
+  try {
+    const stl = buildSTL();
+    if (claudeDl) {
+      try { await claudeDl.save({ filename: fname.replace(/\.stl$/, '.zip'), data: zipOne(fname, stl) }); msg.textContent = 'Saved ' + fname + ' inside a .zip. Unzip it, then open the STL in your slicer.'; }
+      catch (err) { msg.textContent = err && err.code === 'declined' ? 'Download cancelled.' : 'This view cannot save files. Open Slicerwerx on its GitHub site to download.'; }
+    } else {
+      const url = URL.createObjectURL(new Blob([stl], { type: 'model/stl' }));
+      const a = document.createElement('a'); a.href = url; a.download = fname; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+      msg.textContent = 'Saved ' + fname + '.';
+    }
+  } catch (err) { msg.textContent = 'Could not build the file: ' + err.message; }
+});
+
+function loadFile(f) {
+  if (!f) return;
+  const rd = new FileReader();
+  rd.onload = () => {
+    try {
+      prepare(parseSTL(rd.result)); S = 1;
+      $('fname').textContent = f.name; $('fname').classList.remove('err');
+      baseName = f.name.replace(/\.stl$/i, '').replace(/[^\w.-]+/g, '-') || 'model';
+      update(); frame();
+    } catch (err) {
+      $('fname').textContent = 'Could not read ' + f.name + ': ' + err.message; $('fname').classList.add('err');
+    }
+  };
+  rd.readAsArrayBuffer(f);
+}
+$('file').addEventListener('change', e => { loadFile(e.target.files[0]); e.target.value = ''; });
+let dragN = 0;
+addEventListener('dragenter', e => { e.preventDefault(); dragN++; $('drop').classList.add('on'); });
+addEventListener('dragleave', () => { if (--dragN <= 0) { dragN = 0; $('drop').classList.remove('on'); } });
+addEventListener('dragover', e => e.preventDefault());
+addEventListener('drop', e => { e.preventDefault(); dragN = 0; $('drop').classList.remove('on'); loadFile(e.dataTransfer.files[0]); });
+
+// ---------- render ----------
+const resize = () => {
+  const w = view.clientWidth, h = view.clientHeight;
+  renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix();
+};
+const ro = new ResizeObserver(() => { resize(); }); ro.observe(view);
+const tmp = new THREE.Vector3();
+function loop() {
+  ctl.update(); renderer.render(scene, cam);
+  const w = view.clientWidth, h = view.clientHeight;
+  P3.forEach((p, i) => {
+    tmp.copy(p).project(cam);
+    const el = L3[i];
+    if (tmp.z > 1) { el.style.display = 'none'; return; }
+    el.style.display = ''; el.style.left = ((tmp.x + 1) / 2 * w) + 'px'; el.style.top = ((1 - tmp.y) / 2 * h) + 'px';
+  });
+  requestAnimationFrame(loop);
+}
+
+prepare(samplePawn());
+buildHand(+store.get('hand', 180));
+resize();
+setPlace(place);
+setHand(+store.get('hand', 180));
+loop();
+}
+</script>
+</body>
+</html>
